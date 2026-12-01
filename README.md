@@ -4,7 +4,7 @@
 
 uTools 两步验证码插件 — 本地管理多个 TOTP 账号，离线生成 Google Authenticator 兼容的动态验证码。
 
-<p align="center"><img src="utools/logo.png" alt="FunOTP" width="160" height="160"></p>
+<p align="center"><img src="https://farfarfun.com/brand/png/icon/funotp-256.png" alt="FunOTP" width="160" height="160"></p>
 
 ## UPXS 安装与发布
 
