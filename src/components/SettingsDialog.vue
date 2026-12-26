@@ -9,7 +9,7 @@ const props = defineProps({
   groups: { type: Array as PropType<Group[]>, default: () => [] },
   accountCount: { type: Number, default: 0 },
   // 备份内容由 useFunOtp 产出，这里不自己序列化一份——两条备份路径必须是同一份数据。
-  backupContent: { type: Function as PropType<() => string>, required: true },
+  backupContent: { type: Function as PropType<(webdav: boolean) => Promise<string | null>>, required: true },
   // 删云端备份这种不可撤销的操作要先问一句，用的是和其他弹窗同一个确认框。
   confirm: { type: Function as PropType<(options: ConfirmOptions) => Promise<boolean>>, required: true },
 })
@@ -132,7 +132,9 @@ async function webdavAction(action) {
   webdavLoading.value = true
   try {
     if (action === 'backup') {
-      await window.funotp.webdavBackup(webdavConfig(), props.backupContent())
+      const content = await props.backupContent(true)
+      if (content === null) return
+      await window.funotp.webdavBackup(webdavConfig(), content)
       emit('message', '已备份到 WebDav')
     } else {
       webdavFiles.value = parseWebdavList(await window.funotp.webdavList(webdavConfig()))
@@ -282,7 +284,7 @@ defineExpose({ open, close })
       <div v-else-if="activeTab === 'data'" class="settings-pane" role="tabpanel">
         <section class="data-field">
           <h3>本地备份还原</h3>
-          <p class="data-help">备份文件含明文密钥，请存放在你信任的地方。</p>
+          <p class="data-help">建议加密备份。明文文件包含全部账号密钥。</p>
           <div class="button-pair">
             <button type="button" class="data-button warning" @click="emit('export')">备份到电脑</button>
             <button type="button" class="data-button success" @click="choose('restore')">从电脑还原</button>
@@ -337,7 +339,7 @@ defineExpose({ open, close })
   <dialog ref="webdavDialog" class="sub-modal">
     <form method="dialog" @submit.prevent="saveWebdav">
       <header><h2>WebDav 配置</h2><button type="button" aria-label="关闭" @click="webdavDialog.close()">×</button></header>
-      <p class="data-help">备份是<b class="danger-text">明文密钥</b>，只支持 <b>https://</b> 地址，请使用可信的服务器。配置保存在 uTools <b>dbStorage</b> 中，开启云同步时会随账号同步到你的其他设备。</p>
+      <p class="data-help">建议加密后上传。明文备份含<b class="danger-text">完整密钥</b>。仅支持可信的 <b>https://</b> 地址。服务器配置和密码保存在 uTools <b>dbStorage</b> 中，开启同步时会随账号同步。</p>
       <label><span>服务器</span><input v-model="webdavDraft.host" type="url" pattern="https://.*" placeholder="https://dav.example.com/dav/" required /></label>
       <label><span>用户名</span><input v-model="webdavDraft.username" autocomplete="off" required /></label>
       <label><span>密 码</span><input v-model="webdavDraft.password" type="password" autocomplete="off" required /></label>

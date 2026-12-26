@@ -135,3 +135,12 @@ test('nextIndex 在列表范围内夹住方向键移动', () => {
   assert.equal(nextIndex(3, 1, 0), -1, '列表空了就取消选中')
   assert.equal(nextIndex(-1, 1, 0), -1)
 })
+
+test('部分账号无法解析时仍可查看其余账号，但禁止自动写回', () => {
+  const { state, blocked, dropped } = loadState({ read: () => savedState({
+    accounts: [{ secret: SECRET, name: '保留' }, { secret: '' }],
+  }) })
+  assert.equal(dropped, 1)
+  assert.equal(state.accounts[0].name, '保留')
+  assert.match(blocked, /1 条账号无法解析/)
+})

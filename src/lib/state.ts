@@ -132,10 +132,10 @@ export function loadState({ read }: { read: StateReader }): LoadedState {
   } catch (error) {
     return { state: emptyState(), blocked: `本地数据读取失败：${error.message}。`, dropped: 0 }
   }
-  if (!saved) return { state: emptyState(), blocked: '', dropped: 0 }
+  if (saved == null) return { state: emptyState(), blocked: '', dropped: 0 }
   try {
     const { state, dropped } = prepareState(saved)
-    return { state, blocked: '', dropped }
+    return { state, blocked: dropped ? `本地数据中有 ${dropped} 条账号无法解析。` : '', dropped }
   } catch (error) {
     return { state: emptyState(), blocked: `本地数据无法解析：${error.message}。`, dropped: 0 }
   }

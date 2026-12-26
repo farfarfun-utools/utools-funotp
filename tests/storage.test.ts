@@ -98,3 +98,12 @@ test('循环引用这类无法序列化的数据直接抛错，不会写进半�
   assert.throws(() => writeStorage('k', circular))
   assert.equal(dbStorage.map.has('k'), false)
 })
+
+test('旧的账号 JSON 已损坏时停止迁移并保留原文', () => {
+  local.map.set('funotp-state-v1', '{broken')
+  const dbStorage = fakeDbStorage()
+  Object.assign(globalThis, { window: { utools: { dbStorage } } })
+  assert.throws(() => readStorage('funotp-state-v1'), /无法读取本地账号/)
+  assert.equal(local.map.get('funotp-state-v1'), '{broken')
+  assert.equal(dbStorage.map.size, 0)
+})

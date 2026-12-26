@@ -1,3 +1,5 @@
+import { STORAGE_KEY } from './state'
+
 // uTools 内走 dbStorage，浏览器预览时退回 localStorage。
 // 统一从这里读写，避免同一份数据一半在 dbStorage、一半在 localStorage。
 function db() {
@@ -6,9 +8,10 @@ function db() {
 
 function readLocal<T>(key: string, fallback: T | null): T | null {
   try {
-    const raw = localStorage.getItem(key)
+    const raw = globalThis.localStorage?.getItem(key)
     return raw == null ? fallback : JSON.parse(raw)
   } catch {
+    if (key === STORAGE_KEY) throw new Error('无法读取本地账号数据')
     return fallback
   }
 }

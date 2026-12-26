@@ -70,7 +70,7 @@ function setup({ bridge = {}, confirm = () => Promise.resolve(true), stored = CO
       settings: structuredClone(DEFAULT_SETTINGS),
       groups: [],
       accountCount: 1,
-      backupContent: () => '{"version":1}',
+      backupContent: async () => '{"version":1}',
       confirm,
     },
   })
@@ -209,4 +209,14 @@ test('WebDav 列表里包含畸形百分号编码时不会崩溃', async () => {
 
   assert.equal(rows(wrapper).length, 1)
   assert.equal(rows(wrapper)[0].name, 'bad%E0%A4%A.json')
+})
+
+test('备份密码对话框取消后不发起 WebDAV 上传', async () => {
+  const webdavBackup = vi.fn()
+  const wrapper = await dataTab(setup({ bridge: { webdavBackup } }))
+  await wrapper.setProps({ backupContent: async () => null })
+  await button(wrapper, '备份到 WebDav').trigger('click')
+  await flushPromises()
+  assert.equal(webdavBackup.mock.calls.length, 0)
+  assert.equal(wrapper.emitted('message'), undefined)
 })

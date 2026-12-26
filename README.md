@@ -8,7 +8,7 @@ uTools 两步验证码插件 — 本地管理多个 TOTP 账号，离线生成 G
 
 ## UPXS 安装与发布
 
-从 [v1.0.4 Release](https://github.com/farfarfun-utools/utools-funotp/releases/tag/v1.0.4) 下载 `utools-funotp-1.0.4.upxs`，导入 uTools 使用。也可在成功的 CI 中下载 `utools-funotp-upxs` 附件。打包链路已由用户在 FunCalc 上验证；本插件的实机安装与功能仍需分别确认。
+从 [最新正式版](https://github.com/farfarfun-utools/utools-funotp/releases/latest) 下载 `.upxs` 文件并导入 uTools。也可在成功的 CI 中下载 `utools-funotp-upxs` 附件。打包链路已由用户在 FunCalc 上验证；本插件的实机安装与功能仍需分别确认。
 
 项目根目录 [`identity.json`](identity.json) 明文维护官方项目 ID `zwrjnuoi`。`mid`、`uid`、`cellphone` 由 `farfarfun-utools` 组织的 `UTOOLS_MID`、`UTOOLS_UID`、`UTOOLS_CELLPHONE` Secrets 注入，不写入公开配置。CI 和 Release 统一调用固定版本的 [utools-devtools](https://github.com/farfarfun-action/utools-devtools)，生成 `.upxs` 与 `SHA256SUMS`，PR 不执行身份打包。
 
@@ -23,7 +23,7 @@ uTools 两步验证码插件 — 本地管理多个 TOTP 账号，离线生成 G
 - **多种添加方式**：截屏扫码、图片扫码、剪贴板扫码、粘贴 `otpauth://` 链接、手动输入。
 - **批量导入**：支持每行一条 `otpauth://` 的文本文件，以及 Google Authenticator「导出账号」生成的 `otpauth-migration://` 迁移二维码。
 - **uTools 集成**：主输入框直接搜索账号并回车复制验证码；可为常用账号注册独立关键字；复制后自动退出插件，随手粘贴。
-- **备份**：本地 JSON 备份还原、WebDav 备份还原、导出 `otpauth://` 链接给其他验证器。
+- **备份**：当前源码支持为本地和 WebDAV 的 JSON 备份设置密码，也可以导出 `otpauth://` 链接给其他验证器。
 - **界面**：浅色 / 深色 / 跟随系统，分组管理，倒计时圆环，最后 5 秒提示下一个验证码。
 - **键盘操作**：点一下插件界面把焦点交给它之后，方向键选中卡片、`Home` / `End` 跳到首尾、回车复制、`Esc` 取消选中。（在 uTools 的搜索框里打字时按键不会传进插件，想搜完直接回车复制请用主输入框搜索。）
 
@@ -76,15 +76,17 @@ otpauth://totp/GitHub:me@example.com?secret=JBSWY3DPEHPK3PXP&issuer=GitHub
 - 账号存放在 uTools 的数据库（`dbStorage`）里，卸载插件会一并删除，请提前备份。
 - **`dbStorage` 属于 uTools 的同步数据库**：如果你在 uTools 里开启了数据同步，明文密钥会随 uTools 账号同步到云端，并下发到你登录的其他设备。只想让密钥留在本机的话，请关闭 uTools 的数据同步功能。
 - WebDav 的服务器地址、用户名和密码同样存在 `dbStorage` 里，受上一条约束。
-- 备份文件与导出的 `otpauth://` 链接都是**明文密钥**，拿到的人可以生成你的验证码，请妥善保管。
-- 启用 WebDav 备份或还原时，明文备份会上传至或下载自你配置的服务器。请只使用可信的 HTTPS WebDav 服务，并妥善保护服务器账号和备份文件。
+- **加密备份**。在「设置 → 数据」选择本地或 WebDAV 备份，设置至少 12 个字符的密码并再次输入。密码仅用于本次操作，忘记后无法恢复文件。备份使用 Web Crypto 的 PBKDF2-SHA256（60 万次）和 AES-256-GCM，保护范围仅限导出的文件。
+- **兼容旧版**。可直接导入旧 JSON。FunOTP v1.0.5、FunMobile v0.1.1 及更早版本只识别明文，向旧版迁移时需选择「改用明文」并确认。明文备份和 `otpauth://` 链接包含完整密钥，拿到的人可以生成验证码。
+- WebDAV 仅在手动操作时传输所选备份，请使用可信的 HTTPS 服务器。加密前已上传的明文文件不会自动转换或删除。
+- 恢复会在解锁和确认后替换现有账号。密码错误、解密失败或空备份覆盖已有数据时会停止。升级或卸载前请保留一份已验证的可用备份。
 - 删除账号前请确认对应网站已关闭两步验证，或已保存好恢复码 —— 密钥删掉无法找回。
 - 本地数据读不出来时插件会进入只读模式并提示，绝不会用空数据覆盖已有密钥。
 
 ## 结构
 
 ```
-utools/                uTools 清单、预加载脚本、图标与构建脚本
+utools/                uTools 清单、预加载脚本、图标与构建产物
 src/lib/base32.ts     Base32 编解码
 src/lib/otp.ts        HOTP / TOTP 计算
 src/lib/otpauth.ts    otpauth 链接与迁移二维码的解析、生成
