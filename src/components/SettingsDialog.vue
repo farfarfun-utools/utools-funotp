@@ -16,6 +16,7 @@ const props = defineProps({
 const emit = defineEmits(['save-settings', 'export', 'export-uris', 'data-file', 'message'])
 
 const dialog = ref(null)
+const opened = ref(false)
 const webdavDialog = ref(null)
 const webdavListDialog = ref(null)
 const restoreInput = ref(null)
@@ -32,11 +33,13 @@ function open() {
   activeTab.value = 'display'
   snapshot.value = JSON.stringify(props.settings)
   if (!dialog.value.open) dialog.value.showModal()
+  opened.value = true
 }
 
 function close() {
   if (snapshot.value !== JSON.stringify(props.settings)) emit('save-settings')
   dialog.value?.close()
+  opened.value = false
 }
 
 function closeOnBackdrop(event) {
@@ -186,6 +189,8 @@ defineExpose({ open, close })
 
 <template>
   <dialog ref="dialog" class="settings-drawer" aria-labelledby="settings-title" @click="closeOnBackdrop" @cancel.prevent="close">
+    <!-- 原生模态框会遮住 body 中的备份提示。 -->
+    <Teleport to="body" :disabled="opened"><slot /></Teleport>
     <header class="settings-header">
       <h2 id="settings-title">设置</h2>
       <button type="button" class="settings-close" aria-label="关闭" @click="close">×</button>

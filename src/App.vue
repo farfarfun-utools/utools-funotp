@@ -244,7 +244,6 @@ onBeforeUnmount(() => {
     <ConfirmDialog ref="confirmDialog" />
     <BackupPasswordDialog ref="passwordDialog" />
     <ContextMenu v-if="context.visible" :items="contextItems" :x="context.x" :y="context.y" @select="handleContextAction" />
-    <div v-if="toast.visible" class="toast" :class="{ error: toast.error }" role="status" aria-live="polite">{{ toast.message }}</div>
 
     <AccountDialog
       ref="accountDialog"
@@ -268,6 +267,8 @@ onBeforeUnmount(() => {
       @export-uris="otp.exportUris"
       @data-file="handleDataFile"
       @message="otp.showToast"
-    />
+    >
+      <div v-if="toast.visible" class="toast" :class="{ error: toast.error }" role="status" aria-live="polite">{{ toast.message }}</div>
+    </SettingsDialog>
   </div>
 </template>

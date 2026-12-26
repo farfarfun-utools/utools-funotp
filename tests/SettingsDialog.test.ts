@@ -66,6 +66,7 @@ function setup({ bridge = {}, confirm = () => Promise.resolve(true), stored = CO
   })
   const wrapper = mount(SettingsDialog, {
     attachTo: document.body,
+    slots: { default: '<div role="status">备份密码错误</div>' },
     props: {
       settings: structuredClone(DEFAULT_SETTINGS),
       groups: [],
@@ -99,6 +100,17 @@ function rows(wrapper: VueWrapper) {
 }
 
 afterEach(() => vi.unstubAllGlobals())
+
+test('备份提示进入打开的设置面板，面板关闭后仍可见', async () => {
+  const wrapper = setup()
+  wrapper.vm.open()
+  await flushPromises()
+  const status = wrapper.get('.settings-drawer [role=status]').element
+  wrapper.vm.close()
+  await flushPromises()
+  assert.equal(status.parentElement, document.body)
+  wrapper.unmount()
+})
 
 test('备份文件按修改时间倒序，非 json 不列出来', async () => {
   const wrapper = await dataTab(setup())
