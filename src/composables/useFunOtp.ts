@@ -6,6 +6,7 @@ import { clearKeyCache, counterFor, evictKeyCache, formatCode, generateOtp, rema
 import { buildOtpauthUri, parseOtpauthText } from '../lib/otpauth'
 import { STORAGE_KEY, groupIdOf, loadState, nextIndex, prepareState } from '../lib/state'
 import { readStorage, writeStorage } from '../lib/storage'
+import { encryptBackup, unlockBackup, type AskPassword } from '../lib/backup-crypto'
 import { listOtpAccounts } from '../lib/ai-tools'
 
 // 倒计时圆环由 CSS 动画推进，JS 只需要每秒对一次时间来刷新秒数和验证码。
@@ -60,7 +61,10 @@ function fallbackConfirm(options: ConfirmOptions): Promise<boolean> {
  * @param options.confirm 不可撤销操作的确认框，由界面层提供。
  * @returns 供应用界面绑定的状态、计算属性和操作函数。
  */
-export function useFunOtp({ confirm = fallbackConfirm }: { confirm?: (options: ConfirmOptions) => Promise<boolean> } = {}) {
+export function useFunOtp({ confirm = fallbackConfirm, askPassword = async () => null }: {
+  confirm?: (options: ConfirmOptions) => Promise<boolean>
+  askPassword?: AskPassword
+} = {}) {
   const loaded = loadState({ read: readStorage })
   loaded.state.currentView = resolveView(readLocalView(), loaded.state.groups, loaded.state.currentView)
   const state = ref(loaded.state)
@@ -199,21 +203,26 @@ export function useFunOtp({ confirm = fallbackConfirm }: { confirm?: (options: C
 
   // 验证码只在计数器翻页时重算，其余 tick 只是走一下倒计时。
   async function computeCodes(accounts) {
+    const source = state.value.accounts
     for (const account of accounts) {
       if (account.deletedAt) continue
       const counter = counterOf(account)
       const signature = signatureOf(account)
       const cached = codes[account.id]
       if (cached && cached.counter === counter && cached.signature === signature) continue
+      let result
       try {
         const [code, next] = await Promise.all([
           generateOtp({ ...account, counter }),
           generateOtp({ ...account, counter: counter + 1 }),
         ])
-        codes[account.id] = { code, next, counter, signature, error: '' }
+        result = { code, next, counter, signature, error: '' }
       } catch (error) {
-        codes[account.id] = { code: '', next: '', counter, signature, error: error.message }
+        result = { code: '', next: '', counter, signature, error: error.message }
       }
+      // 还原或同步可能在 Web Crypto 计算期间替换整张账号表。
+      if (source !== state.value.accounts) return
+      codes[account.id] = result
     }
   }
 
@@ -582,10 +591,18 @@ export function useFunOtp({ confirm = fallbackConfirm }: { confirm?: (options: C
     refreshCodes()
   }
 
-  // 本地备份和 WebDav 备份必须用同一份内容：各自序列化一遍的话，
-  // 将来改备份格式（加字段、加密）一定会漏掉一条路径。
-  function backupContent() {
-    return JSON.stringify(state.value, null, 2)
+  async function backupContent(webdav = false) {
+    if (storageError.value) throw new Error('当前数据读取失败，不能导出空白备份')
+    const password = await askPassword('save')
+    if (password === null) return null
+    if (password === '' && !await confirm({
+      message: webdav ? '上传明文备份到 WebDAV？' : '导出明文备份文件？',
+      detail: '备份包含所有账号的明文密钥，任何拿到文件的人都能生成你的验证码。',
+      confirmText: webdav ? '确认上传' : '确认导出',
+      danger: true,
+    })) return null
+    const text = JSON.stringify(state.value, null, 2)
+    return password ? encryptBackup(text, password, 'funotp') : text
   }
 
   function stamped(prefix: string, extension: string) {
@@ -612,17 +629,16 @@ export function useFunOtp({ confirm = fallbackConfirm }: { confirm?: (options: C
   }
 
   async function exportBackup() {
-    const ok = await confirm({
-      message: '导出明文备份文件？',
-      detail: '备份文件包含所有账号的明文密钥，任何拿到它的人都能生成你的验证码。',
-      confirmText: '确认导出',
-      danger: true,
-    })
-    if (!ok) return
-    exportFile(backupContent(), stamped('funotp', 'json'), 'application/json', '备份已导出，请妥善保管', '备份导出失败')
+    try {
+      const content = await backupContent()
+      if (content !== null) exportFile(content, stamped('funotp', 'json'), 'application/json', '备份已导出，请妥善保管', '备份导出失败')
+    } catch (error) {
+      showToast(error.message, true)
+    }
   }
 
   async function exportUris() {
+    if (storageError.value) return showToast(storageError.value, true)
     const ok = await confirm({
       message: '导出明文密钥文件？',
       detail: '文件里是明文密钥，任何拿到它的人都能生成你的验证码。',
@@ -659,30 +675,43 @@ export function useFunOtp({ confirm = fallbackConfirm }: { confirm?: (options: C
     return added
   }
 
+  function replaceState(next: typeof state.value) {
+    ignoreDirty = true
+    state.value = next
+    ignoreDirty = false
+    storageError.value = ''
+    dirty = false
+    clearKeyCache()
+    pending.clear()
+    for (const key of Object.keys(codes)) delete codes[key]
+    applyTheme()
+    state.value.accounts.forEach(syncQuickFeature)
+    pruneQuickFeatures()
+    void refreshCodes()
+  }
+
   async function processDataFile(type, content, options: { groupId?: string } = {}) {
     try {
       if (type === 'restore') {
-        const { state: restored, dropped } = prepareState(JSON.parse(content))
+        const raw = await unlockBackup(JSON.parse(content), 'funotp', askPassword)
+        if (raw === undefined) return false
+        const { state: restored, dropped } = prepareState(raw)
+        if (!restored.accounts.length && (dropped || storageError.value || state.value.accounts.length)) {
+          throw new Error('备份中没有有效账号，已停止覆盖')
+        }
         // 恢复是整表替换，不是合并：备份之后新加的账号会消失，而且没有撤销。
         // 导入（otpauth 链接那条路）才是追加 + 去重，不用问。
         const incoming = restored.accounts.filter(account => !account.deletedAt).length
         const ok = await confirm({
           message: '用备份覆盖当前数据？',
-          detail: `当前 ${activeCount.value} 个账号会被备份里的 ${incoming} 个替换，覆盖后无法撤销。`,
+          detail: `当前 ${activeCount.value} 个账号会被备份里的 ${incoming} 个替换，覆盖后无法撤销。${dropped ? `另有 ${dropped} 条无效账号将被跳过。` : ''}`,
           confirmText: '覆盖恢复',
           danger: true,
         })
         if (!ok) return false
         // 先落盘再切界面与快捷入口，写失败时继续保留当前账号。
         writeStorage(STORAGE_KEY, restored)
-        state.value = restored
-        storageError.value = ''
-        dirty = false
-        applyTheme()
-        refreshCodes()
-        // 账号表整体换掉了：重新注册备份里标了关键字的账号，并清掉指向旧账号的残留。
-        state.value.accounts.forEach(syncQuickFeature)
-        pruneQuickFeatures()
+        replaceState(restored)
         showToast(dropped ? `备份已恢复，跳过 ${dropped} 条无效账号` : '备份已恢复')
         return true
       }
@@ -703,8 +732,10 @@ export function useFunOtp({ confirm = fallbackConfirm }: { confirm?: (options: C
     window.utools?.registerTool?.('list_otp_accounts', params => listOtpAccounts(state.value, params?.keyword))
     setPanelHeight()
     window.utools?.setSubInput?.(({ text }) => { search.value = text || '' }, '搜索账号', true)
-    state.value.accounts.forEach(syncQuickFeature)
-    pruneQuickFeatures()
+    if (!storageError.value) {
+      state.value.accounts.forEach(syncQuickFeature)
+      pruneQuickFeatures()
+    }
 
     // outPlugin 不传 isKill 时插件只是隐藏到后台、进程还在跑，定时器不停就是白烧 CPU。
     window.utools?.onPluginOut?.(() => stopTicking())
@@ -717,17 +748,7 @@ export function useFunOtp({ confirm = fallbackConfirm }: { confirm?: (options: C
         return
       }
       pulled.state.currentView = resolveView(state.value.currentView, pulled.state.groups, pulled.state.currentView)
-      ignoreDirty = true
-      state.value = pulled.state
-      ignoreDirty = false
-      storageError.value = ''
-      dirty = false
-      clearKeyCache()
-      for (const key of Object.keys(codes)) delete codes[key]
-      applyTheme()
-      state.value.accounts.forEach(syncQuickFeature)
-      pruneQuickFeatures()
-      void refreshCodes()
+      replaceState(pulled.state)
     })
 
     window.funotp?.onEnter(async action => {

@@ -207,12 +207,12 @@ test('保存框点取消时既不提示成功也不落文件，导出备份也�
       },
     },
   })
-  const declined = useFunOtp({ confirm: () => Promise.resolve(false) })
+  const declined = useFunOtp({ askPassword: async () => '', confirm: () => Promise.resolve(false) })
   await settle(declined)
   await declined.exportBackup()
   assert.equal(saved.length, 0, '未确认时不该导出明文备份')
 
-  const otp = useFunOtp({ confirm: () => Promise.resolve(true) })
+  const otp = useFunOtp({ askPassword: async () => '', confirm: () => Promise.resolve(true) })
   await settle(otp)
 
   await otp.exportBackup()
@@ -221,7 +221,7 @@ test('保存框点取消时既不提示成功也不落文件，导出备份也�
 
   // 桥抛错（磁盘满、没权限）要把原因显示出来，而不是静默失败。
   setup({ stored: storedState([account('a')]), funotp: { saveBackup: () => { throw new Error('磁盘空间不足') } } })
-  const broken = useFunOtp({ confirm: () => Promise.resolve(true) })
+  const broken = useFunOtp({ askPassword: async () => '', confirm: () => Promise.resolve(true) })
   await settle(broken)
   await broken.exportBackup()
   assert.equal(broken.toast.error, true)
@@ -509,4 +509,45 @@ test('写盘失败时各类变更操作回滚且不报成功', async () => {
 
   otp.cycleTheme()
   assert.equal(otp.state.value.theme, 'system')
+})
+
+test('还原后不会写回已在计算的旧账号验证码', async () => {
+  setup({ stored: storedState([account('old')]) })
+  const otp = useFunOtp({ confirm: async () => true })
+  await nextTick()
+  assert.equal(await otp.processDataFile('restore', JSON.stringify(storedState([account('new')]))), true)
+  await settle(otp)
+  assert.equal(otp.codeOf({ id: 'old' }).code, '')
+  assert.match(otp.codeOf({ id: 'new' }).code, /^\d{6}$/)
+})
+
+test('加密备份只在密码正确并确认替换后写入', async () => {
+  const { db } = setup({ stored: storedState([account('local')]) })
+  const confirm = vi.fn(async () => true)
+  let password = 'sample long password'
+  const otp = useFunOtp({ askPassword: async () => password, confirm })
+  const encrypted = await otp.backupContent(true)
+  assert.ok(encrypted && !encrypted.includes(SECRET))
+  assert.equal(confirm.mock.calls.length, 0)
+  password = 'wrong'
+  assert.equal(await otp.processDataFile('restore', encrypted), false)
+  assert.equal(confirm.mock.calls.length, 0)
+  assert.equal(db.writes, 0)
+  password = 'sample long password'
+  assert.equal(await otp.processDataFile('restore', encrypted), true)
+  assert.equal(confirm.mock.calls.length, 1)
+  assert.equal(savedAccounts(db)[0].name, 'local')
+})
+
+test('拒绝空备份覆盖已有账号，WebDAV 明文上传必须单独确认', async () => {
+  const { db } = setup({ stored: storedState([account('local')]) })
+  const otp = useFunOtp({ askPassword: async () => '', confirm: async options => {
+    assert.match(options.message, /上传明文备份到 WebDAV/)
+    return false
+  } })
+  assert.equal(await otp.backupContent(true), null)
+  assert.equal(await otp.processDataFile('restore', JSON.stringify(storedState([]))), false)
+  assert.equal(db.writes, 0)
+  otp.storageError.value = '读取失败'
+  await assert.rejects(otp.backupContent(), /不能导出空白备份/)
 })

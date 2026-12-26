@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import AccountDialog from './components/AccountDialog.vue'
 import AccountGrid from './components/AccountGrid.vue'
 import AppHeader from './components/AppHeader.vue'
+import BackupPasswordDialog from './components/BackupPasswordDialog.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import ContextMenu from './components/ContextMenu.vue'
 import GroupDialog from './components/GroupDialog.vue'
@@ -13,7 +14,11 @@ import { useFunOtp } from './composables/useFunOtp'
 // 确认框的 ref 要先声明：下面那个闭包是等用户点删除时才跑的，但 const 的 TDZ 认声明顺序。
 const confirmDialog = ref(null)
 
-const otp = useFunOtp({ confirm: options => confirmDialog.value.ask(options) })
+const passwordDialog = ref<InstanceType<typeof BackupPasswordDialog>>()
+const otp = useFunOtp({
+  confirm: options => confirmDialog.value.ask(options),
+  askPassword: mode => passwordDialog.value.ask(mode),
+})
 const { state, storageError, toast, groups, activeGroupId, currentAccounts } = otp
 const { trashCount, activeCount, hasUngrouped, codeViews, now, ringSync } = otp
 
@@ -237,8 +242,8 @@ onBeforeUnmount(() => {
     </main>
 
     <ConfirmDialog ref="confirmDialog" />
+    <BackupPasswordDialog ref="passwordDialog" />
     <ContextMenu v-if="context.visible" :items="contextItems" :x="context.x" :y="context.y" @select="handleContextAction" />
-    <div v-if="toast.visible" class="toast" :class="{ error: toast.error }" role="status" aria-live="polite">{{ toast.message }}</div>
 
     <AccountDialog
       ref="accountDialog"
@@ -262,6 +267,8 @@ onBeforeUnmount(() => {
       @export-uris="otp.exportUris"
       @data-file="handleDataFile"
       @message="otp.showToast"
-    />
+    >
+      <div v-if="toast.visible" class="toast" :class="{ error: toast.error }" role="status" aria-live="polite">{{ toast.message }}</div>
+    </SettingsDialog>
   </div>
 </template>
