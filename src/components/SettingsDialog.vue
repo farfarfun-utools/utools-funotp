@@ -235,6 +235,10 @@ defineExpose({ open, close })
             <span class="switch-control" aria-hidden="true" />
             <span>最后 5 秒提示下一个验证码</span>
           </label>
+          <p class="data-help" aria-live="polite">
+            {{ settings.display.maskCode ? '••••••' : '123 456' }}
+            <template v-if="settings.display.showNext"> · {{ settings.display.maskCode ? '即将刷新' : '下一个 789 012' }} · 刷新后复制</template>
+          </p>
         </section>
 
         <div class="settings-divider" />
@@ -289,7 +293,7 @@ defineExpose({ open, close })
       <div v-else-if="activeTab === 'data'" class="settings-pane" role="tabpanel">
         <section class="data-field">
           <h3>本地备份还原</h3>
-          <p class="data-help">建议加密备份。明文文件包含全部账号密钥。</p>
+          <p class="data-help">加密只保护导出文件。账号和 WebDAV 设置仍由 uTools 存储与同步。FunOTP v1.0.5 和 FunMobile v0.1.1 仅能导入明文，文件含全部账号密钥。</p>
           <div class="button-pair">
             <button type="button" class="data-button warning" @click="emit('export')">备份到电脑</button>
             <button type="button" class="data-button success" @click="choose('restore')">从电脑还原</button>

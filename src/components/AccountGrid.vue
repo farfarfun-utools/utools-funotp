@@ -20,13 +20,14 @@ const props = defineProps({
   // 方向键选中的账号 id，空串表示没有选中。
   activeId: { type: String, default: '' },
   copiedId: { type: String, default: '' },
+  waitingId: { type: String, default: '' },
   draggedId: { type: String, default: '' },
   showNext: Boolean,
   trashView: Boolean,
   showAdd: Boolean,
   emptyText: { type: String, default: '还没有账号' },
 })
-const emit = defineEmits(['add', 'copy', 'edit', 'favorite', 'context-menu', 'drag-start', 'drag-end', 'drop'])
+const emit = defineEmits(['add', 'wait-copy', 'copy', 'edit', 'favorite', 'context-menu', 'drag-start', 'drag-end', 'drop'])
 
 const grid = ref(null)
 
@@ -64,10 +65,12 @@ defineExpose({ columnCount })
         :ring-sync="ringSync"
         :active="account.id === activeId"
         :copied="account.id === copiedId"
+        :waiting="account.id === waitingId"
         :dragging="account.id === draggedId"
         :show-next="showNext"
         :trash-view="trashView"
         @copy="emit('copy', $event)"
+        @wait-copy="emit('wait-copy', $event)"
         @edit="emit('edit', $event)"
         @favorite="emit('favorite', $event)"
         @context-menu="(account, event) => emit('context-menu', account, event)"

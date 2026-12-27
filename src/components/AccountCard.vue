@@ -15,11 +15,12 @@ const props = defineProps({
   // 被方向键选中。点击选中不走这条路，所以选中框只在键盘操作时出现。
   active: Boolean,
   copied: Boolean,
+  waiting: Boolean,
   dragging: Boolean,
   showNext: Boolean,
   trashView: Boolean,
 })
-const emit = defineEmits(['copy', 'context-menu', 'edit', 'favorite', 'drag-start', 'drag-end', 'drop'])
+const emit = defineEmits(['wait-copy', 'copy', 'context-menu', 'edit', 'favorite', 'drag-start', 'drag-end', 'drop'])
 
 const card = ref(null)
 
@@ -81,7 +82,18 @@ const subtitle = computed(() => (props.account.issuer ? props.account.name : '')
       </div>
       <p v-if="subtitle" class="otp-subtitle" :title="subtitle">{{ subtitle }}</p>
       <p class="otp-code" :class="{ masked }">{{ code }}</p>
-      <p v-if="showNext && expiring && view.next" class="otp-next">下一个 {{ view.next }}</p>
+      <p v-if="showNext && expiring && !trashView && (masked || view.next)" class="otp-next">
+        <span>{{ masked ? '即将刷新' : '下一个 ' + view.next }}</span>
+        <button
+          type="button"
+          class="wait-copy"
+          :aria-pressed="waiting"
+          :title="waiting ? '取消等待（Esc）' : '验证码刷新后复制'"
+          @click.stop="emit('wait-copy', account)"
+        >
+          {{ waiting ? '取消等待' : '刷新后复制' }}
+        </button>
+      </p>
     </div>
 
     <div class="otp-timer">

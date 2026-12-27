@@ -142,13 +142,14 @@ async function copyUri(uri) {
 // 搜完直接回车复制走的是另一条路：主搜索框里的 onMainPush / onSelect。
 function handleKeydown(event) {
   if (event.key === 'Escape') {
+    otp.cancelWait()
     closeContextMenu()
     otp.clearSelection()
     return
   }
   // 弹窗是 modal，里面还有输入框和按钮，别把它们的方向键和回车抢走。
   const tag = event.target?.tagName
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+  if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
   if (context.visible || document.querySelector('dialog[open]')) return
 
   const columns = accountGrid.value?.columnCount() || 1
@@ -169,13 +170,25 @@ function handleKeydown(event) {
   void copyAccount(account)
 }
 
+function cancelOtherWait(event: Event) {
+  if (!(event.target as Element)?.closest?.('.wait-copy')) otp.cancelWait()
+}
+
 onMounted(() => {
+  document.addEventListener('click', cancelOtherWait, true)
+  document.addEventListener('focusin', cancelOtherWait)
+  document.addEventListener('visibilitychange', otp.cancelWait)
+  window.addEventListener('blur', otp.cancelWait)
   document.addEventListener('click', closeContextMenu)
   document.addEventListener('keydown', handleKeydown)
   otp.setupUtools({ addAccount: draft => accountDialog.value.open(draft) })
 })
 
 onBeforeUnmount(() => {
+  document.removeEventListener('click', cancelOtherWait, true)
+  document.removeEventListener('focusin', cancelOtherWait)
+  document.removeEventListener('visibilitychange', otp.cancelWait)
+  window.removeEventListener('blur', otp.cancelWait)
   clearTimeout(copiedTimer)
   document.removeEventListener('click', closeContextMenu)
   document.removeEventListener('keydown', handleKeydown)
@@ -224,6 +237,7 @@ onBeforeUnmount(() => {
           :columns="state.settings.display.columns"
           :active-id="otp.activeAccount.value?.id || ''"
           :copied-id="copiedId"
+          :waiting-id="otp.waitingId.value"
           :dragged-id="draggedId || ''"
           :show-next="state.settings.display.showNext"
           :trash-view="trashView"
@@ -231,6 +245,7 @@ onBeforeUnmount(() => {
           :empty-text="emptyText"
           @add="accountDialog.open()"
           @copy="copyAccount"
+          @wait-copy="otp.waitCopy"
           @edit="accountDialog.open($event)"
           @favorite="otp.toggleFavorite"
           @context-menu="openContextMenu"
