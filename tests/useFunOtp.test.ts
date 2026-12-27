@@ -551,3 +551,68 @@ test('拒绝空备份覆盖已有账号，WebDAV 明文上传必须单独确认'
   otp.storageError.value = '读取失败'
   await assert.rejects(otp.backupContent(), /不能导出空白备份/)
 })
+
+test('打码时视图内无下一码，等待刷新只复制一次新码', async () => {
+  const { copied } = setup({ stored: storedState([account('t')], { settings: { display: { maskCode: true } } }) })
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(29_000)
+  try {
+    const otp = useFunOtp()
+    await settle(otp)
+    const t = otp.currentAccounts.value[0]
+    const expected = otp.codeOf(t).next
+    assert.match(expected, /^\d{6}$/)
+    assert.equal(otp.codeViews.value.get(t.id)?.next, '')
+    otp.waitCopy(t)
+    assert.equal(otp.waitingId.value, t.id)
+    assert.deepEqual(copied, [])
+    clock.mockReturnValue(30_000)
+    await vi.advanceTimersByTimeAsync(1000)
+    await settle(otp)
+    assert.equal(otp.waitingId.value, '')
+    await vi.advanceTimersByTimeAsync(1000)
+    assert.deepEqual(copied, [expected])
+  } finally {
+    clock.mockRestore()
+  }
+})
+
+test('HOTP 不等待，取消、切换、退出、过期和编辑均不能在随后覆盖剪贴板', async () => {
+  const onPluginOut = vi.fn()
+  const { copied } = setup({ stored: storedState([account('t'), account('h', { type: 'hotp' })]), utools: { onPluginOut } })
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(24_000)
+  try {
+    const otp = useFunOtp()
+    otp.setupUtools({ addAccount: vi.fn() })
+    await settle(otp)
+    const [t, h] = otp.currentAccounts.value
+    otp.waitCopy(t)
+    assert.equal(otp.waitingId.value, '')
+    clock.mockReturnValue(29_000)
+    otp.waitCopy(h)
+    assert.equal(otp.waitingId.value, '')
+    for (const cancel of [
+      () => otp.waitCopy(t),
+      () => otp.selectIndex(1),
+      () => { otp.search.value = 't' },
+      () => otp.saveAccount({ ...t, name: 't2' }),
+    ]) {
+      otp.waitCopy(t)
+      assert.equal(otp.waitingId.value, 't')
+      cancel()
+      assert.equal(otp.waitingId.value, '')
+    }
+    otp.waitCopy(otp.currentAccounts.value[0])
+    clock.mockReturnValue(43_000)
+    await vi.advanceTimersByTimeAsync(1000)
+    await settle(otp)
+    assert.equal(otp.waitingId.value, '')
+    clock.mockReturnValue(58_000)
+    otp.waitCopy(otp.currentAccounts.value[0])
+    assert.equal(otp.waitingId.value, 't')
+    onPluginOut.mock.calls[0][0]()
+    assert.equal(otp.waitingId.value, '')
+    assert.deepEqual(copied, [])
+  } finally {
+    clock.mockRestore()
+  }
+})

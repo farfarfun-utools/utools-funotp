@@ -76,10 +76,10 @@
 .data-button { min-height: 34px; padding: 6px 14px; border-radius: 10px; color: #fff; font-size: 14px; }
 .data-button:hover:not(:disabled) { filter: brightness(1.06); }
 .button-pair .data-button { width: 50%; }
-.data-button.warning { background: #c97d00; }
-.data-button.success { background: #009c84; }
-.data-button.primary { background: #1796aa; }
-.data-button.danger { background: var(--danger); }
+.data-button.warning { background: #955900; }
+.data-button.success { background: #006d5e; }
+.data-button.primary { background: #076e80; }
+.data-button.danger { background: #b13222; }
 .input-group { display: flex; width: 100%; margin-bottom: 12px; overflow: hidden; border: 1px solid var(--control-border); border-radius: 10px; font-size: 14px; }
 .input-group span { display: flex; align-items: center; padding: 0 14px; border-right: 1px solid var(--control-border); background: var(--fill-light); white-space: nowrap; }
 .input-group select { min-width: 0; flex: 1; border: 0 !important; border-radius: 0 !important; }

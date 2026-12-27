@@ -40,7 +40,7 @@
 .confirm-dialog .otp-dialog-header { padding: 22px 22px 2px; }
 .confirm-dialog .otp-dialog-header h2 { font-size: 16px; line-height: 24px; }
 .confirm-dialog .otp-dialog-header p { font-size: 13px; line-height: 19px; }
-.confirm-dialog .button.primary.danger { border-color: var(--danger); background: var(--danger); }
+.confirm-dialog .button.primary.danger { border-color: #b13222; background: #b13222; color: #fff; }
 
 .mode-tabs { display: flex; margin: 16px 22px 0; border-bottom: 2px solid var(--border); }
 .mode-tabs button { position: relative; height: 36px; padding: 0 16px; color: var(--text); font-size: 14px; }

@@ -52,8 +52,8 @@
 /* ── 通用控件 ───────────────────────────────────────── */
 .button { min-height: 36px; padding: 7px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 14px; }
 .button:hover { border-color: var(--primary); color: var(--primary); }
-.button.primary { border-color: var(--primary); background: var(--primary); color: #fff; }
-.button.primary:hover { filter: brightness(1.05); color: #fff; }
+.button.primary { border-color: var(--primary); background: var(--primary); color: #103942; }
+.button.primary:hover { filter: brightness(1.05); color: #103942; }
 .button.block { width: 100%; }
 .danger-text { color: var(--danger); }
 .text-button { min-width: 118px; min-height: 30px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 10px; font-size: 14px; }

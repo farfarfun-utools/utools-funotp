@@ -1,4 +1,4 @@
-import { computed, getCurrentInstance, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, getCurrentInstance, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { accountKey, accountLabel, accountMatches, createId, moveItem, normalizeAccount } from '../lib/core'
 import type { CodeView, ConfirmOptions, StoredAccount } from '../lib/core'
 import { quickFeatureAccountId, quickFeatureCode } from '../lib/features'
@@ -140,6 +140,25 @@ export function useFunOtp({ confirm = fallbackConfirm, askPassword = async () =>
 
   const activeAccount = computed(() => currentAccounts.value[activeIndex.value] || null)
 
+  const waiting = shallowRef<{ account: StoredAccount, counter: number, requested: number } | null>(null)
+  const waitingId = computed(() => waiting.value?.account.id || '')
+
+  function cancelWait() {
+    waiting.value = null
+  }
+
+  function waitCopy(account: StoredAccount) {
+    if (waiting.value?.account === account) return cancelWait()
+    cancelWait()
+    const requested = Date.now()
+    if (account.type !== 'totp' || account.deletedAt || !currentAccounts.value.includes(account)
+      || !state.value.settings.display.showNext || !codeOf(account).code
+      || remainingSeconds(requested, account.period) > 5) return
+    waiting.value = { account, counter: counterFor(account, requested), requested }
+  }
+
+  watch([search, () => state.value.currentView, activeAccount, currentAccounts, () => state.value.settings.display.showNext], cancelWait, { flush: 'sync' })
+
   function moveSelection(delta) {
     activeIndex.value = nextIndex(activeIndex.value, delta, currentAccounts.value.length)
   }
@@ -261,9 +280,19 @@ export function useFunOtp({ confirm = fallbackConfirm, askPassword = async () =>
   watch(currentAccounts, accounts => void queueCodes(accounts))
 
   // 后台被唤起时定时器是停着的，得先把时间对上再算码。
-  function tick() {
+  async function tick() {
     now.value = Date.now()
-    return refreshCodes()
+    const request = waiting.value
+    await refreshCodes()
+    if (!request || waiting.value !== request) return
+    const { account, counter, requested } = request
+    const time = Date.now()
+    const current = counterFor(account, time)
+    // 睡眠唤醒或校时后不能突然覆盖剪贴板。
+    if (time < requested || time - requested > 7000 || document.hidden || document.querySelector?.('dialog[open]')) return cancelWait()
+    if (current === counter) return
+    cancelWait()
+    if (current === counter + 1 && !account.deletedAt && currentAccounts.value.includes(account)) await copyCode(account)
   }
 
   // 改了密钥、位数或算法都要重算，光看计数器会一直用旧值。
@@ -284,6 +313,8 @@ export function useFunOtp({ confirm = fallbackConfirm, askPassword = async () =>
   }
 
   function displayNext(account) {
+    const { maskCode, showNext } = state.value.settings.display
+    if (maskCode || !showNext) return ''
     const entry = codeOf(account)
     return entry.next ? formatCode(entry.next, state.value.settings.display.groupDigits) : ''
   }
@@ -331,6 +362,7 @@ export function useFunOtp({ confirm = fallbackConfirm, askPassword = async () =>
   // 三条复制路径（卡片点击、uTools 关键字、主搜索推送）都走这里。
   // 少一处检查就会把空串塞进剪贴板，少一次自增就会让 HOTP 一直复制同一个已失效的码。
   function copyAccountCode(account, next = false) {
+    cancelWait()
     const entry = codeOf(account)
     if (entry.error) {
       showToast(`「${accountLabel(account)}」密钥无效`, true)
@@ -833,6 +865,7 @@ export function useFunOtp({ confirm = fallbackConfirm, askPassword = async () =>
   }
 
   function stopTicking() {
+    cancelWait()
     clearTimeout(alignTimer)
     clearInterval(timer)
     clearTimeout(toastTimer)
@@ -851,7 +884,7 @@ export function useFunOtp({ confirm = fallbackConfirm, askPassword = async () =>
     state, search, now, toast, storageError, codes, groups, activeGroupId, currentAccounts, ringSync,
     trashCount, activeCount, hasUngrouped, codeViews,
     activeAccount, moveSelection, selectIndex, clearSelection, enterTarget,
-    codeOf, displayCode, displayNext, secondsLeft, copyCode, copyText,
+    codeOf, displayCode, displayNext, secondsLeft, copyCode, copyText, waitingId, waitCopy, cancelWait,
     saveAccount, toggleFavorite, toggleQuick, moveToTrash, restoreAccount, deleteAccount, emptyTrash,
     reorderAccounts, setView, groupCount, addGroup, groupAction, cycleTheme, saveSettings,
     exportBackup, exportUris, backupContent, importAccounts, processDataFile, setupUtools, showToast, refreshCodes,

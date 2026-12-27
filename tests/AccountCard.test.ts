@@ -71,3 +71,25 @@ test('星标和编辑按钮不连带触发复制', async () => {
   // 卡片整体是「点击即复制」，按钮忘了 .stop 的话点星标会顺手把验证码塞进剪贴板。
   assert.equal(wrapper.emitted('copy'), undefined)
 })
+
+test('最后 5 秒打码时只提示刷新，等待按钮不冒泡复制', async () => {
+  for (const now of [24_000, 25_000, 29_000, 30_000]) {
+    for (const showNext of [false, true]) {
+      for (const masked of [false, true]) {
+        const view = { code: masked ? '••••••' : '123 456', next: '654 321', invalid: false }
+        const wrapper = card({ now, showNext, view })
+        const expiring = showNext && now >= 25_000 && now < 30_000
+        assert.equal(wrapper.html().includes('654 321'), expiring && !masked)
+        assert.equal(wrapper.text().includes('即将刷新'), expiring && masked)
+        const wait = wrapper.find('.wait-copy')
+        assert.equal(wait.exists(), expiring)
+        if (wait.exists()) {
+          await wait.trigger('click')
+          assert.deepEqual(wrapper.emitted('wait-copy'), [[ACCOUNT]])
+          assert.equal(wrapper.emitted('copy'), undefined)
+        }
+        wrapper.unmount()
+      }
+    }
+  }
+})
